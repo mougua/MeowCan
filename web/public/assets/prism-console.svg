@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1432" height="1032" viewBox="0 0 716 516">
+  <defs>
+    <linearGradient id="edge"><stop stop-color="#50f5ff"/><stop offset=".42" stop-color="#598dff"/><stop offset="1" stop-color="#ff5fd7"/></linearGradient>
+    <linearGradient id="glass" x2="0%" y2="100%"><stop stop-color="#173261" stop-opacity=".9"/><stop offset="1" stop-color="#060f29" stop-opacity=".93"/></linearGradient>
+    <pattern id="ticks" width="5" height="6" patternUnits="userSpaceOnUse"><path d="M1 0v6" stroke="#87adf7" stroke-opacity=".52" stroke-width=".8"/></pattern>
+    <pattern id="stripes" width="6" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)"><path d="M1 0v8" stroke="#65e8ff" stroke-opacity=".55" stroke-width="2.4"/></pattern>
+  </defs>
+  <g fill="none" stroke="#7baaff" stroke-width=".65" opacity=".48">
+    <path d="M284 32H694v29m0 325v92H284M284 43v-11M284 467v11"/>
+    <path d="M426 109h15l10 -10h40m144 270h42v-22M290 290h95l15 15h22"/>
+  </g>
+  <path d="M284 53h26v7h-26zm359 405h49v6h-49z" fill="url(#stripes)"/>
+  <g font-family="Consolas,monospace" font-weight="bold" fill="#98b5ef" font-size="8" letter-spacing="1.45">
+    <text x="318" y="60">LIVE   /   07 KEYS</text>
+    <text x="679" y="60" text-anchor="end" fill="#8adff9">MC • 03</text>
+    <text x="290" y="107" fill="#76efff">PLAY QUEUE</text>
+    <text x="290" y="318" fill="#76efff">SCORE</text>
+    <text x="290" y="381">SCORE RATIO</text>
+    <text x="290" y="463">TRACK PROGRESS</text>
+  </g>
+  <path d="M290 116h125l10 10v103l-9 9H290z" fill="url(#glass)" stroke="#517fb8" stroke-width=".8"/>
+  <path fill="#0a1330" d="M300 123h116v75H300z"/>
+  <path d="M291 116h36m70 122h19l9 -9" stroke="url(#edge)" fill="none" stroke-width="1.7"/>
+  <path d="M302 135h112" stroke="#63acde" opacity=".6" stroke-width=".6"/>
+  <path d="M308 207h47v22h-47zm53 0h47v22h-47z" fill="#19355a" stroke="#3873a2" stroke-width=".6"/>
+  <path d="M326 220l5 -5 5 5m43 -4l5 5 5 -5" stroke="#a8edff" fill="none" stroke-width="1.4"/>
+  <path d="M290 361h114m-114 1h27" stroke="url(#edge)" fill="none"/>
+  <rect x="290" y="417" width="401" height="5" fill="url(#ticks)"/>
+  <path d="M290 432h401" stroke="#243e63" stroke-width="3"/>
+  <path d="M10 17h14m-14 0v14m696 -14h-14m14 0v14m0 468h-14m14 0v-14M10 499h14m-14 0v-14" stroke="#77cdff" fill="none" opacity=".65"/>
+</svg>

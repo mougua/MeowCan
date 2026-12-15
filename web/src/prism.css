@@ -1,0 +1,66 @@
+/* Prism's canvas lives below the scoring renderer, never above its hit targets. */
+.cabinet-picker { min-width:0; }
+.cabinet-picker select { cursor:pointer; padding-right:28px; }
+#skin-status { align-self:center; color:var(--muted); font-size:12px; }
+#skin-status:empty { display:none; }
+#game-canvas-container { position:relative; isolation:isolate; background:#110e1a; }
+#game-canvas-container canvas.prism-stage { position:absolute; inset:0; pointer-events:none; z-index:-1; }
+body[data-skin=prism] #game-canvas-container {
+  background:radial-gradient(ellipse at 77% 45%, #324f90, #151d48 40%, #040b20 90%);
+}
+body[data-skin=prism] {
+  --bg-a:#05091b; --bg-b:#0c1230; --ink:#edf6ff; --muted:#a1b6d5; --solid:#0e1832;
+  --panel:#0c1731f2; --line:#455786; --accent:#65efff; --accent-2:#ff71c7;
+  --glow:#23dffc29; --shadow:#050814;
+  background:radial-gradient(ellipse at 15% 4%, #11436888, transparent 55%),
+    radial-gradient(ellipse at 94% 68%, #451e6880, transparent 55%),
+    linear-gradient(145deg,var(--bg-a),var(--bg-b));
+  background-attachment:fixed;
+}
+body[data-skin=prism] .background-decoration {
+  opacity:.32; background-image:radial-gradient(circle,#6097dd 0.6px, transparent .9px);
+  background-size:18px 18px;
+}
+body[data-skin=prism] .background-decoration > * { display:none; }
+body[data-skin=prism] .logo-mark {
+  background:linear-gradient(120deg,#a8ffff,#51daff 37%,#8664fe 67%,#ff7cce);
+  color:#071430; transform:none; border:0;
+  clip-path:polygon(0 18%,34% 23%,50% 0,66% 23%,100% 18%,88% 75%,50% 100%,12% 75%);
+}
+body[data-skin=prism] .logo-title sup { color:#ff88c4; }
+body[data-skin=prism] .edition-name:after { content:'PRISM   /   3D'; color:var(--accent); }
+body[data-skin=prism] .edition-led { background:#69efff; box-shadow:0 0 10px #61f4ff; }
+body[data-skin=prism] .screen-surround {
+  border-radius:10px; border:1px solid transparent;
+  background:linear-gradient(#101c38,#080e27) padding-box,
+    linear-gradient(135deg,#68f2ff,#1f3a66 32%,#273260 69%,#ef6cc2) border-box;
+  box-shadow:0 10px 38px #02051282, inset 0 1px 0 #bcfeff20;
+}
+body[data-skin=prism] .screen-trim { color:#95c9ff; }
+body[data-skin=prism] .screen-trim span:first-child { color:var(--accent); }
+body[data-skin=prism] .screen-trim span:last-child { color:#f299d8; }
+body[data-skin=prism] :is(.rail-controls,.rail-status,.right-rail .leaderboard-panel,.settings-dialog,.win-dialog) {
+  border-radius:10px; border:1px solid #374e7a;
+  background:linear-gradient(125deg,#122346ed,#0a1028f7 78%); box-shadow:0 9px 24px #03071766;
+}
+body[data-skin=prism] .btn,body[data-skin=prism] .speed-readout {
+  border-radius:6px; background:#18294c; border-color:#395486; box-shadow:inset 0 1px #addbff14;
+}
+body[data-skin=prism] .btn:is(.active,.primary),body[data-skin=prism] .rail-start {
+  color:#041326; border:1px solid #a0f9ff; background:linear-gradient(114deg,#99fffa,#47defa 60%,#65acf6);
+  text-shadow:none; box-shadow:0 2px #136498,0 0 18px #1dd5fc33;
+}
+body[data-skin=prism] .rail-action { border-radius:7px; }
+body[data-skin=prism] .rail-abort {
+  text-shadow:none; border:1px solid #ff98d7; background:linear-gradient(121deg,#db498c,#8f3c9c);
+  box-shadow:0 2px #782657,0 0 14px #f451a326;
+}
+body[data-skin=prism] .rail-action:disabled { opacity:.54; filter:saturate(.5); }
+body[data-skin=prism] :is(.btn,.rail-action):focus-visible { outline:2px solid white; outline-offset:2px; }
+body[data-skin=prism] .speed-readout { color:#adf9ff; font-variant-numeric:tabular-nums; }
+body[data-skin=prism] .settings-select { background:var(--solid); }
+body[data-skin=prism] .settings-dialog-actions { background:#0a1126fa; }
+@media (max-width:520px) {
+  .cabinet-picker { grid-column:1/-1; }
+  .cabinet-picker select { font-size:13px; }
+}

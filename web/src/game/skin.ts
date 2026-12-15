@@ -118,7 +118,10 @@ export interface NoteSkinVariant {
 }
 
 export type NoteSkinId = 'base0' | 'base1';
-export type SkinId = 'classic' | 'metallic' | 'mobile';
+export type SkinId = 'classic' | 'metallic' | 'prism' | 'mobile';
+
+/** Both cabinets have 8 px caps, a 40 px keyboard and the same contact point. */
+export const isMetalLayout = (id: SkinId) => id === 'metallic' || id === 'prism';
 export type SkinAssetKey = 'playArea' | 'canBack' | 'canFrame' | 'hitBar0' | 'hitBar1'
   | 'keyBase' | 'keyNormal' | 'keyPut' | 'keyDeath' | 'noteBase0' | 'noteSkin0'
   | 'noteBase1' | 'noteSkin1' | 'noteComposed0' | 'noteComposed1' | 'longNote'
@@ -190,6 +193,18 @@ const METALLIC_NOTE_VARIANTS: Record<NoteSkinId, NoteSkinVariant> = {
     connectionY: 4
   }
 };
+
+const prismVariant = (id: NoteSkinId): NoteSkinVariant => {
+  const base = METALLIC_NOTE_VARIANTS[id];
+  return {
+    ...base,
+    name: base.name.replace('metallic', 'prism'),
+    basePath: base.basePath.replace('/metallic/', '/prism/'),
+    skinPath: base.skinPath.replace('/metallic/', '/prism/'),
+    composedPath: base.composedPath.replace('/metallic/', '/prism/'),
+  };
+};
+const PRISM_NOTE_VARIANTS = { base0: prismVariant('base0'), base1: prismVariant('base1') };
 
 const CLASSIC_KEY_OFFSETS_Y = [0, 0, 0, 0, 0, 0, 0] as const;
 const METALLIC_KEY_OFFSETS_Y = [0, 9, 14, 14, 14, 9, 0] as const;
@@ -768,12 +783,13 @@ export class SkinManager {
   }
 
   public getNoteVariant(): NoteSkinVariant {
+    if (this.activeSkin === 'prism') return PRISM_NOTE_VARIANTS[this.activeNoteSkin];
     if (this.activeSkin === 'metallic') return METALLIC_NOTE_VARIANTS[this.activeNoteSkin];
     return this.activeNoteSkin === 'base1' ? this.skin.noteBase1 : this.skin.noteBase0;
   }
 
   public getHitBar(): TextureMeta {
-    if (this.activeSkin === 'metallic') {
+    if (isMetalLayout(this.activeSkin)) {
       return { path: this.getAssetPath(this.activeNoteSkin === 'base1' ? 'hitBar1' : 'hitBar0'), width: 216, height: 9 };
     }
     return this.activeNoteSkin === 'base1' ? this.skin.hitBar1 : this.skin.hitBar0;
@@ -781,7 +797,7 @@ export class SkinManager {
 
   public getPresentation(): SkinPresentation {
     const layout = this.skin.layout;
-    if (this.activeSkin === 'metallic') {
+    if (isMetalLayout(this.activeSkin)) {
       // METALiC stores its title/header above the same 198x334 playable lane
       // region and extends the can upward. Bottom-aligning the larger originals
       // preserves the shared judgement geometry without cropping or stretching.
@@ -821,8 +837,9 @@ export class SkinManager {
   }
 
   public getAssetPath(key: SkinAssetKey): string {
-    if (this.activeSkin === 'metallic' && METALLIC_ASSET_PATHS[key]) {
-      return METALLIC_ASSET_PATHS[key]!;
+    if (isMetalLayout(this.activeSkin) && METALLIC_ASSET_PATHS[key]) {
+      const path = METALLIC_ASSET_PATHS[key]!;
+      return this.activeSkin === 'prism' ? path.replace('/metallic/', '/prism/') : path;
     }
     const classic: Record<SkinAssetKey, string> = {
       playArea: this.skin.playArea.path,
@@ -849,7 +866,7 @@ export class SkinManager {
   }
 
   public getShortBurst(): AnimatedTextureMeta {
-    if (this.activeSkin === 'metallic') {
+    if (isMetalLayout(this.activeSkin)) {
       return {
         path: this.getAssetPath('shortBurst'), width: 980, height: 98,
         frameCount: 10, frameWidth: 98, frameHeight: 98, layout: 'horizontal'
@@ -860,7 +877,7 @@ export class SkinManager {
 
   public getShortBurstVariants(): AnimatedTextureMeta[] {
     const first = this.getShortBurst();
-    const count = this.activeSkin === 'metallic' ? 7 : 5;
+    const count = isMetalLayout(this.activeSkin) ? 7 : 5;
     return Array.from({ length: count }, (_, index) => ({
       ...first,
       path: first.path.replace(/_0\.png$/, `_${index}.png`)
@@ -868,7 +885,7 @@ export class SkinManager {
   }
 
   public getLongBurst(): AnimatedTextureMeta {
-    if (this.activeSkin === 'metallic') {
+    if (isMetalLayout(this.activeSkin)) {
       return {
         path: this.getAssetPath('longBurst'), width: 800, height: 80,
         frameCount: 10, frameWidth: 80, frameHeight: 80, layout: 'horizontal'
@@ -878,14 +895,14 @@ export class SkinManager {
   }
 
   public getComboFont(): FontTextureMeta {
-    if (this.activeSkin === 'metallic') {
+    if (isMetalLayout(this.activeSkin)) {
       return { ...this.skin.comboFont, path: this.getAssetPath('comboFont') };
     }
     return this.skin.comboFont;
   }
 
   public getEffects(): EffectConfig {
-    if (this.activeSkin === 'metallic') {
+    if (isMetalLayout(this.activeSkin)) {
       // Called per active effect per frame; reuse one object per base config.
       if (this.metallicEffectsSource !== this.skin.effects) {
         this.metallicEffectsSource = this.skin.effects;

@@ -6,6 +6,7 @@
       "dependencies": {
         "spessasynth_core": "^4.3.22",
         "spessasynth_lib": "^4.3.14",
+        "three": "^0.187.0",
       },
       "devDependencies": {
         "playwright": "^1.58.0",
@@ -99,6 +100,8 @@
     "spessasynth_lib": ["spessasynth_lib@4.3.14", "https://registry.npmjs.org/spessasynth_lib/-/spessasynth_lib-4.3.14.tgz", { "dependencies": { "spessasynth_core": "latest" } }, "sha512-M3In44Erc0OPlbLwOrPoqnMiva0nbh7LCbGfNTi21JV+NMN/B4sun2d8HR17J/dSGp+PEQnJ0ZkujnWEHWfi4Q=="],
 
     "stb-vorbis": ["stb-vorbis@0.0.6", "https://registry.npmjs.org/stb-vorbis/-/stb-vorbis-0.0.6.tgz", {}, "sha512-CyvjJEGROIdnuZknwFvdOfMIO1ssUxO2OawsXCR3IlbJ8z2IMBjDe8FDxFJqBfLgf1ZOdqvoHAYx3Xk8q9rbbg=="],
+
+    "three": ["three@0.187.0", "https://registry.npmjs.org/three/-/three-0.187.0.tgz", {}, "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA=="],
 
     "tinyglobby": ["tinyglobby@0.2.17", "https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz", { "dependencies": { "fdir": "^6.5.0", "picomatch": "^4.0.4" } }, "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g=="],
 

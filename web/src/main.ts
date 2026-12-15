@@ -12,6 +12,7 @@ import {
 } from './audio/local-soundfonts';
 import { JudgmentEngine, type HitResult } from './game/judgment';
 import { judgmentSfx } from './game/judgment-sfx';
+import { isMetalLayout, type SkinId } from './game/skin';
 import { CanMusicRenderer, type PlaylistItemDisplay } from './game/renderer';
 import { createResultData, getRoundOutcome, type RoundOutcome } from './game/result-view';
 import { RoundLifecycle } from './game/round-state';
@@ -31,7 +32,6 @@ import {
   DEFAULT_LANE_KEYS, bindingsToLaneMap, isLaneKeyBindings, keyLabel,
   type LaneKeyBinding
 } from './game/key-bindings';
-import './shell.css';
 
 export interface SongCatalogItem {
   id: number;
@@ -114,6 +114,7 @@ class CanMusicGame {
   private isRunning = false;
   private isAudioUnlocked = false;
   private isPreparingRound = false;
+  private isSkinLoading = false;
   private isBootReady = false;
   private isAudioSourceLoading = false;
   private preferredAudioSource: 'procedural' | 'soundfont' = loadAudioSourcePreference();
@@ -177,8 +178,20 @@ class CanMusicGame {
     if (savedSkin === 'base0' || savedSkin === 'base1') {
       this.renderer.setNoteSkin(savedSkin);
     }
-    const savedCanSkin = localStorage.getItem('meowcan.skin');
+    // A shareable trial link must not overwrite the player's preferred cabinet.
+    const savedCanSkin = new URLSearchParams(location.search).get('skin') === 'prism'
+      ? 'prism' : localStorage.getItem('meowcan.skin');
     if (savedCanSkin === 'metallic' || savedCanSkin === 'mobile') this.renderer.setSkin(savedCanSkin);
+    if (savedCanSkin === 'prism') {
+      try {
+        await this.renderer.preparePrism();
+        this.renderer.setSkin('prism');
+      } catch (error) {
+        // A missing optional skin must not block startup (e.g. offline).
+        console.warn('[MeowCan] Prism unavailable; using classic.', error);
+        this.updateStatus('棱镜资源暂时不可用，已切回粉色机台');
+      }
+    }
     try {
       const savedColor = JSON.parse(localStorage.getItem('meowcan.skinColor') || 'null');
       if (savedColor && typeof savedColor === 'object') this.renderer.setSkinColor(savedColor);
@@ -1563,7 +1576,7 @@ class CanMusicGame {
 
   public async playSong(): Promise<void> {
     if (!this.isBootReady || this.isAudioSourceLoading
-      || this.isPreparingRound || this.round.state === 'playing') return;
+      || this.isPreparingRound || this.isSkinLoading || this.round.state === 'playing') return;
     this.leaderboard.beginRound();
     this.scoreOvertakes.setBlocked(true);
     this.isPreparingRound = true;
@@ -1648,7 +1661,7 @@ class CanMusicGame {
   }
 
   public restartSong(): void {
-    if (!this.currentSong || this.isPreparingRound || this.isAudioSourceLoading) return;
+    if (!this.currentSong || this.isPreparingRound || this.isAudioSourceLoading || this.isSkinLoading) return;
     this.audio.playSfx('click');
     if (this.round.state === 'playing') {
       this.isRunning = false;
@@ -1674,7 +1687,7 @@ class CanMusicGame {
     const abort = document.getElementById('btn-arcade-abort') as HTMLButtonElement | null;
     const playing = this.round.state === 'playing';
     const controlsLocked = !this.isBootReady || playing
-      || this.isPreparingRound || this.isAudioSourceLoading;
+      || this.isPreparingRound || this.isAudioSourceLoading || this.isSkinLoading;
     const currentItem = this.playlist[this.currentPlaylistIndex];
 
     if (start) {
@@ -2285,7 +2298,7 @@ class CanMusicGame {
     });
 
     window.addEventListener('blur', () => this.releaseInputs());
-    const canvas = document.querySelector('canvas')!;
+    const canvas = this.renderer.getApp().canvas;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => {
       const scene = this.renderer.clientToScene(e.clientX, e.clientY);
@@ -2433,37 +2446,43 @@ class CanMusicGame {
     };
 
     // Skin controls
-    const skinButton = document.getElementById('btn-skin');
-    if (skinButton) {
+    const skinSelect = document.getElementById('btn-skin') as HTMLSelectElement | null;
+    if (skinSelect) {
+      const status = document.getElementById('skin-status')!;
       const syncSkinLabel = () => {
-        document.body.dataset.skin = this.renderer.getSkin();
+        const skin = this.renderer.getSkin();
+        document.body.dataset.skin = skin;
         document.querySelector('meta[name="theme-color"]')?.setAttribute(
-          'content', this.renderer.getSkin() === 'classic' ? '#edbed5' : '#07101d'
+          'content', skin === 'classic' ? '#edbed5' : skin === 'prism' ? '#070d21' : '#07101d'
         );
-        const labels = { classic: '机台: 粉色', metallic: '机台: 金属', mobile: '机台: 移动端' } as const;
-        skinButton.textContent = labels[this.renderer.getSkin()];
-        const mobile = this.renderer.getSkin() === 'mobile';
-        document.getElementById('btn-note-skin')?.toggleAttribute('disabled', mobile);
-        document.getElementById('game-wrapper')?.setAttribute(
-          'aria-label', mobile ? '移动端七键触控打歌界面' : '经典 CanMusic 打歌界面'
-        );
-        const arcadeStart = document.getElementById('btn-arcade-start');
-        const arcadeAbort = document.getElementById('btn-arcade-abort');
-        const startLabel = arcadeStart?.querySelector('span');
-        const abortLabel = arcadeAbort?.querySelector('span');
-        if (startLabel) startLabel.textContent = '开始';
-        if (abortLabel) abortLabel.textContent = '结束';
+        skinSelect.value = skin;
+        const labels = { classic: '粉色', metallic: '金属', prism: '棱镜 3D', mobile: '移动端' };
+        document.getElementById('game-wrapper')?.setAttribute('aria-label', labels[skin] + '七键打歌界面');
       };
       syncSkinLabel();
-      skinButton.onclick = async () => {
-        // Keep the mobile skin available for compatibility, but do not expose it
-        // through the regular skin switcher for now.
-        const order = ['classic', 'metallic'] as const;
-        const next = order[(order.indexOf(this.renderer.getSkin()) + 1) % order.length];
-        await this.renderer.setSkin(next);
-        localStorage.setItem('meowcan.skin', next);
-        syncSkinLabel();
-        this.audio.playSfx('click');
+      skinSelect.onchange = async () => {
+        const next = skinSelect.value as SkinId;
+        if (skinSelect.disabled || this.isSkinLoading || this.round.state === 'playing') {
+          syncSkinLabel();
+          return;
+        }
+        this.isSkinLoading = true;
+        this.syncArcadeControls();
+        status.textContent = next === 'prism' ? '正在加载棱镜…' : '';
+        try {
+          if (next === 'prism') await this.renderer.preparePrism();
+          this.renderer.setSkin(next);
+          status.textContent = '';
+          this.audio.playSfx('click');
+          try { localStorage.setItem('meowcan.skin', next); } catch { /* session only */ }
+        } catch (error) {
+          console.warn('[MeowCan] Cannot switch cabinet.', error);
+          status.textContent = '皮肤加载失败，请重试';
+        } finally {
+          this.isSkinLoading = false;
+          syncSkinLabel();
+          this.syncArcadeControls();
+        }
       };
     }
 
@@ -2771,7 +2790,7 @@ class CanMusicGame {
     if (this.isRunning && this.currentSong) {
       // DLL expiry uses the original play-area bottom, not the BAD hit window.
       // Mobile uses classic rules. Classic: 89 + 334 - 358; metal: 51 + 380 - 368.
-      const metallic = this.renderer.getSkin() === 'metallic';
+      const metallic = isMetalLayout(this.renderer.getSkin());
       this.judgment.setExpiryGeometry(16 - this.renderer.speedGear, metallic ? 63 : 65, metallic ? 4 : 12);
       let curTime = this.audio.getCurrentTime();
       const repeatTime = this.roundIsPractice && !this.practicePaused ? this.practiceLoop.wrap(curTime) : null;

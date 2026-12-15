@@ -44,3 +44,35 @@ describe('touch-first mobile stage', () => {
     expect((stage as any).candidates.some((note: PlayableNote) => note.id === 100)).toBe(true);
   });
 });
+
+test('long body enters continuously from the horizon without teleporting on early press', () => {
+  const stage = new MobileStage();
+  const state = stage as any;
+  const notes: PlayableNote[] = [{
+    id: 1, lane: 3, startSec: 1, durationSec: 5, startTick: 1536, durationTicks: 7680,
+    midiNote: 60, velocity: 100, track: 0, isLong: true, judged: false
+  }];
+  const engine = new JudgmentEngine();
+  engine.setNotes(notes);
+  const render = (t: number) => stage.render({
+    currentTimeSec: t, currentTick: t * 1536, stepTicks: 8, notes,
+    score: engine.score, totalDurationSec: 10,
+    noteStartTick: n => n.startTick!, noteEndTick: n => n.startTick! + n.durationTicks!
+  });
+  render(.9);
+  const headY = state.noteBars[0].y;
+  const shapes = state.holdBodies.context.shapes;
+  expect(shapes).toHaveLength(2);
+  const vertices = shapes[0].points;
+  expect(vertices[1]).toBe(72);
+  expect(vertices[5]).toBe(headY);
+  expect(engine.onKeyDown(3, .9)?.rating).toBe('COOL');
+  render(.9);
+  expect(state.noteBars[0].y).toBe(headY);
+  render(1.5);
+  expect(shapes[0].points).toBe(vertices);
+  expect(vertices[5]).toBe(452);
+  render(6.01);
+  expect(shapes).toHaveLength(0);
+  expect(state.usedBars).toBe(0);
+});

@@ -8,9 +8,10 @@ import {
 } from '../render/webgl';
 import { secondsToMusicTick, type PlayableNote, type TempoPoint } from '../parser/vos';
 import type { GameScore, HitResult, JudgmentRating } from './judgment';
-import { DEFAULT_SKIN, SkinManager, hitBurstTier, validateStageLayout, type StageLayout } from './skin';
+import { DEFAULT_SKIN, SkinManager, isMetalLayout, hitBurstTier, validateStageLayout, type StageLayout } from './skin';
 import type { NoteSkinId, SkinId } from './skin';
 import { ResultView, type ResultData } from './result-view';
+import { PrismHost } from './prism-host';
 import { MobileStage } from './mobile-stage';
 import { createPaddedFrames, refreshPaddedFrames } from './texture-frames';
 import { adjustSkinPixels, DEFAULT_SKIN_COLOR, normalizeSkinColor, type SkinColorAdjustment } from './skin-color';
@@ -39,6 +40,9 @@ export class CanMusicRenderer {
   private static readonly PDA_DOWN_BOUNDS = new Rectangle(361, 207, 47, 23);
 
   private app: Application;
+  private background = new Sprite();
+  private prism?: PrismHost;
+  private prismLoading?: Promise<void>;
   private rootContainer: Container;
 
   // Layout / stage transform (plan P1 step 1/2/3)
@@ -115,6 +119,10 @@ export class CanMusicRenderer {
   private noteSpritePool: Sprite[] = [];
   private longNoteBodyPool: { borders: Sprite[]; fill: Sprite }[] = [];
   private longNoteTailPool: Sprite[] = [];
+  // Visible instances always occupy a dense prefix in each prewarmed pool.
+  private usedHeads = 0;
+  private usedTails = 0;
+  private usedBodies = 0;
   private renderCandidates: PlayableNote[] = [];
   private nextCandidateIndex = 0;
   private renderedNotes: PlayableNote[] | null = null;
@@ -237,6 +245,7 @@ export class CanMusicRenderer {
   private updateStageTransform(width: number, height: number): void {
     this.canvasWidth = width;
     this.canvasHeight = height;
+    this.prism?.resize(width, height);
     // On touch portrait screens, frame the original can instead of shrinking
     // the full cabinet (whose controls and decorations occupy the right side).
     const portraitCan = this.skinManager.getSkin() !== 'mobile'
@@ -265,6 +274,7 @@ export class CanMusicRenderer {
       width: opts.width,
       height: opts.height,
       backgroundColor: 0x110e1a,
+      transparent: true,
       // The source art is a 716x516 pixel stage. At DPR 2 the default desktop
       // canvas shades four times as many pixels without adding source detail.
       resolution,
@@ -309,7 +319,7 @@ export class CanMusicRenderer {
     this.rootContainer.addChild(this.uiLayer);
     this.rootContainer.addChild(this.mobileStage.container);
 
-    // Load every built-in gameplay texture before the scene becomes usable.
+    // Optional Prism textures and its 3D engine are only requested on selection.
     await this.preloadTextures(opts.onProgress);
     this.prebuildTextureFrames();
     await this.loadTextures();
@@ -342,6 +352,11 @@ export class CanMusicRenderer {
       DEFAULT_SKIN.eqFont.path,
       DEFAULT_SKIN.heartFont.path,
     ]);
+    for (const skin of ['classic', 'metallic'] as const) this.collectSkinPaths(paths, skin);
+    await this.loadPaths(paths, onProgress);
+  }
+
+  private collectSkinPaths(paths: Set<string>, skin: SkinId): void {
     const pathResolver = new SkinManager(this.skinManager.getConfig());
     const assetKeys = [
       'playArea', 'canBack', 'canFrame', 'hitBar0', 'hitBar1',
@@ -350,12 +365,12 @@ export class CanMusicRenderer {
       'longNote', 'shortBurst', 'longBurst', 'comboFont'
     ] as const;
 
-    for (const skin of ['classic', 'metallic'] as const) {
-      pathResolver.setSkin(skin);
-      for (const key of assetKeys) paths.add(pathResolver.getAssetPath(key));
-      for (const variant of pathResolver.getShortBurstVariants()) paths.add(variant.path);
-    }
+    pathResolver.setSkin(skin);
+    for (const key of assetKeys) paths.add(pathResolver.getAssetPath(key));
+    for (const variant of pathResolver.getShortBurstVariants()) paths.add(variant.path);
+  }
 
+  private async loadPaths(paths: Set<string>, onProgress?: RendererOptions['onProgress']): Promise<void> {
     const assetPaths = [...paths];
     let loaded = 0;
     onProgress?.(loaded, assetPaths.length, '初始化渲染器');
@@ -477,7 +492,7 @@ export class CanMusicRenderer {
     const L = this.layout;
 
     // 1. Background at its original size.
-    const bg = new Sprite(this.texBg);
+    const bg = this.background = new Sprite(this.texBg);
     bg.width = L.stageWidth;
     bg.height = L.stageHeight;
     this.bgLayer.addChild(bg);
@@ -885,7 +900,24 @@ export class CanMusicRenderer {
     this.lastRenderTime = Number.NEGATIVE_INFINITY;
   }
 
+  /** Load first, then switch atomically so a failed network request leaves the old cabinet intact. */
+  public async preparePrism(): Promise<void> {
+    if (this.prism) return;
+    if (!this.prismLoading) {
+      const panel = '/assets/prism-console.svg';
+      const paths = new Set([panel]);
+      this.collectSkinPaths(paths, 'prism');
+      this.prismLoading = this.loadPaths(paths).then(() => {
+        this.prism = new PrismHost(this.texture(panel));
+        this.bgLayer.addChild(this.prism.deck);
+        this.uiLayer.addChild(this.prism.result);
+      }).finally(() => { this.prismLoading = undefined; });
+    }
+    await this.prismLoading;
+  }
+
   public setSkin(skin: SkinId): void {
+    if (skin === 'prism' && !this.prism) throw new Error('Call preparePrism before selecting Prism');
     if (skin === this.skinManager.getSkin()) return;
     this.applySkin(skin);
   }
@@ -963,12 +995,36 @@ export class CanMusicRenderer {
 
   private applySkinVisibility(): void {
     const mobile = this.skinManager.getSkin() === 'mobile';
+    const prism = this.skinManager.getSkin() === 'prism';
+    this.background.visible = !prism;
+    if (prism) this.prism?.activate(this.app.canvas);
+    else this.prism?.deactivate();
+    this.pdaPlaylistTitle.style.fill = prism ? 0x95eaff : 0x003311;
+    this.pdaDivider.visible = !prism;
+    for (const label of [this.pdaPlaylistTitle, ...this.pdaRowTexts]) {
+      label.style.fontSize = prism ? 16 : 8;
+      label.scale.set(prism ? .5 : 1);
+    }
+    this.pdaRowBgs.forEach((row, index) => {
+      row.clear().rect(303, 136 + index * 12, 110, 11)
+        .fill({ color: prism ? 0x164779 : 0x003311, alpha: .85 });
+    });
+    this.keyLabels.forEach((label, lane) => {
+      label.style.fontSize = (lane === 3 ? 9 : 11) * (prism ? 2 : 1);
+      label.scale.set(prism ? .5 : 1);
+    });
+    this.refreshPlaylistDisplay();
     this.mobileStage.setVisible(mobile);
     for (const layer of [this.bgLayer, this.playAreaContainer, this.hitEffectLayer, this.canFrameLayer,
       this.decorationLayer, this.pdaLayer, this.overlayLayer, this.uiLayer]) {
       layer.visible = !mobile;
     }
     if (!mobile) this.decorationLayer.visible = this.skinManager.getPresentation().showDecorations;
+    const result = this.resultView.getData();
+    if (prism && result) {
+      this.overlayLayer.visible = false;
+      this.prism?.showResult(result);
+    }
   }
 
   public getSkin(): SkinId {
@@ -1068,7 +1124,9 @@ export class CanMusicRenderer {
       const deltaSec = Math.min(0.1, Math.max(0, ticker.deltaMS / 1000));
       this.advanceVisuals(deltaSec);
       // Use the current requestAnimationFrame timestamp for audio alignment.
-      update(deltaSec, ticker.lastTime + ticker.elapsedMS);
+      const time = ticker.lastTime + ticker.elapsedMS;
+      update(deltaSec, time);
+      this.prism?.tick(time, this.displayedCombo);
     }, undefined, UPDATE_PRIORITY.HIGH);
     this.app.start(() => {
       const render = this.needsRender;
@@ -1097,7 +1155,8 @@ export class CanMusicRenderer {
       return;
     }
     const burstSprite = this.hitBurstPool.pop() ?? this.createEffectSprite();
-    const family = this.skinManager.getSkin() === 'metallic' ? 0 : 1;
+    this.prism?.hit(lane, combo);
+    const family = isMetalLayout(this.skinManager.getSkin()) ? 0 : 1;
     const frames = this.texHitBurstFrames[Math.min(hitBurstTier(combo, family), this.texHitBurstFrames.length - 1)];
     burstSprite.texture = frames[0];
     burstSprite.visible = true;
@@ -1209,7 +1268,9 @@ export class CanMusicRenderer {
         const textStr = `${prefix}[Lv.${item.level}] ${item.title}`;
 
         this.fitText(this.pdaRowTexts[i], textStr, 106);
-        this.pdaRowTexts[i].style.fill = isActive ? 0xccffcc : (isDone ? 0x336644 : 0x004411);
+        this.pdaRowTexts[i].style.fill = this.getSkin() === 'prism'
+          ? (isActive ? 0xffffff : isDone ? 0x859cc4 : 0xbce8ff)
+          : (isActive ? 0xccffcc : isDone ? 0x336644 : 0x004411);
         this.pdaRowTexts[i].style.fontWeight = isActive ? 'bold' : 'normal';
         this.pdaRowTexts[i].visible = true;
         this.pdaRowBgs[i].visible = isActive;
@@ -1244,12 +1305,14 @@ export class CanMusicRenderer {
   public resetEffects(): void {
     this.needsRender = true;
     this.mobileStage.reset();
+    this.prism?.reset();
     this.renderedNotes = null;
     this.renderCandidates.length = 0;
     this.nextCandidateIndex = 0;
     this.lastRenderTime = Number.NEGATIVE_INFINITY;
     this.activeHoldMask = 0;
     this.lastCountdownDigit = undefined;
+    this.usedHeads = this.usedTails = this.usedBodies = 0;
     for (const sprite of this.noteSpritePool) sprite.visible = false;
     for (const sprite of this.longNoteTailPool) sprite.visible = false;
     for (const body of this.longNoteBodyPool) {
@@ -1344,7 +1407,7 @@ export class CanMusicRenderer {
   public advanceVisuals(deltaSec: number): void {
     // Only request a redraw when this frame actually animated something.
     const mobileChanged = this.skinManager.getSkin() === 'mobile' && this.mobileStage.advance(deltaSec);
-    const resultChanged = this.resultView.update(deltaSec);
+    const resultChanged = this.overlayLayer.visible && this.resultView.update(deltaSec);
     let changed = mobileChanged || resultChanged;
     const frames = deltaSec * 60;
     if (this.comboContainer.scale.x > 1) {
@@ -1394,6 +1457,10 @@ export class CanMusicRenderer {
   }
 
   public showResult(data: ResultData): void {
+    if (this.getSkin() === 'prism') {
+      this.overlayLayer.visible = false;
+      this.prism?.showResult(data);
+    }
     this.needsRender = true;
     if (this.skinManager.getSkin() === 'mobile') {
       this.mobileStage.showResult(data);
@@ -1410,6 +1477,8 @@ export class CanMusicRenderer {
     this.needsRender = true;
     this.mobileStage.hideResult();
     this.resultView.reset();
+    this.overlayLayer.visible = this.getSkin() !== 'mobile';
+    if (this.prism) this.prism.result.visible = false;
     this.noteClipContainer.visible = true;
     this.setRoundVisualState('playing');
   }
@@ -1418,12 +1487,7 @@ export class CanMusicRenderer {
     return this.resultView.getData();
   }
 
-  private syncHoldEffects(notes: PlayableNote[]): void {
-    let activeMask = 0;
-    for (let i = 0; i < notes.length; i++) {
-      const note = notes[i];
-      if (note.isLong && note.holdActive) activeMask |= 1 << note.lane;
-    }
+  private syncHoldEffects(activeMask: number): void {
     this.activeHoldMask = activeMask;
     if (activeMask === 0 && this.holdEffects.size === 0) return;
     if (activeMask !== 0) {
@@ -1510,6 +1574,7 @@ export class CanMusicRenderer {
     tempoMap?: TempoPoint[]
   ): void {
     this.needsRender = true;
+    if (this.getSkin() === 'prism') this.prism?.update(currentTimeSec, totalDurationSec, score);
     if (tempoMap) this.setTempoMap(tempoMap);
     const L = this.layout;
     const judgeY = this.judgeLocalY();
@@ -1554,10 +1619,7 @@ export class CanMusicRenderer {
       this.renderCandidates.push(playableNotes[this.nextCandidateIndex++]);
     }
 
-    // Active holds remain candidates until their tails pass the play area.
-    // Only these nearby notes can contribute a visible hold effect.
-    this.syncHoldEffects(this.renderCandidates);
-
+    let activeMask = 0;
     let spriteIndex = 0;
     let longBodyIndex = 0;
     let longTailIndex = 0;
@@ -1565,13 +1627,16 @@ export class CanMusicRenderer {
 
     for (let i = 0; i < this.renderCandidates.length; i++) {
       const note = this.renderCandidates[i];
+      if (note.isLong && note.holdActive) activeMask |= 1 << note.lane;
       const unfinishedLong = note.isLong && !note.holdCompleted &&
         currentTimeSec < note.startSec + note.durationSec + .15;
       if (note.judged && !note.holdActive && !unfinishedLong) continue;
 
       const remainingTicks = this.noteStartTick(note) - currentTick;
       const offsetPx = remainingTicks / stepTicks;
-      const yPos = note.isLong && note.judged ? judgeY : judgeY - offsetPx;
+      // Judgment can arrive hundreds of ticks early, or stay pending until
+      // the tail expires. Neither event should displace the scrolling head.
+      const yPos = judgeY - (note.isLong ? Math.max(0, offsetPx) : offsetPx);
 
       // A speed change can temporarily leave future notes in the candidate list.
       if (yPos < -80) {
@@ -1588,6 +1653,12 @@ export class CanMusicRenderer {
       // Handle Long Note Body & Tail
       if (note.isLong) {
         const tailRemainingTicks = this.noteEndTick(note) - currentTick;
+        // The release grace period is for scoring only. Never draw an
+        // inverted or detached cap below the contact line.
+        if (tailRemainingTicks < 0) {
+          if (!note.holdActive) keptCandidateCount--;
+          continue;
+        }
         const tailOffsetPx = tailRemainingTicks / stepTicks;
         const tailY = judgeY - tailOffsetPx;
 
@@ -1663,20 +1734,26 @@ export class CanMusicRenderer {
     }
     this.renderCandidates.length = keptCandidateCount;
 
-    // Hide remaining unused sprites in pool
-    for (let k = spriteIndex; k < this.noteSpritePool.length; k++) {
+    this.syncHoldEffects(activeMask);
+
+    // Only slots used last frame can still be visible.
+    for (let k = spriteIndex; k < this.usedHeads; k++) {
       this.noteSpritePool[k].visible = false;
     }
-    for (let k = longTailIndex; k < this.longNoteTailPool.length; k++) {
+    for (let k = longTailIndex; k < this.usedTails; k++) {
       this.longNoteTailPool[k].visible = false;
     }
-    for (let k = longBodyIndex; k < this.longNoteBodyPool.length; k++) {
+    for (let k = longBodyIndex; k < this.usedBodies; k++) {
       for (const border of this.longNoteBodyPool[k].borders) border.visible = false;
       this.longNoteBodyPool[k].fill.visible = false;
     }
+    this.usedHeads = spriteIndex;
+    this.usedTails = longTailIndex;
+    this.usedBodies = longBodyIndex;
   }
 
   public destroy(): void {
+    this.prism?.deactivate();
     this.fpsDisplay?.remove();
     this.app.destroy(true, { children: true, texture: false });
     const sources = new Set([...this.noteFrameCache.values()].flatMap(value =>

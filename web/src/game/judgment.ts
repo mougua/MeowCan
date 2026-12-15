@@ -78,6 +78,9 @@ const DEFAULT_TEMPO_MAP: TempoPoint[] = [
 
 export class JudgmentEngine {
   private notes: PlayableNote[] = [];
+  // Preserve chart order (including simultaneous notes) within each lane.
+  // A missed long note must not make every frame rescan all six other lanes.
+  private readonly lanes = Array.from({ length: 7 }, () => [] as PlayableNote[]);
   private lanePointers = [0, 0, 0, 0, 0, 0, 0];
   private heldNotes = new Map<number, HeldNote>();
   // The caller consumes misses immediately, before the next update clears them.
@@ -111,7 +114,9 @@ export class JudgmentEngine {
   public setNotes(notes: PlayableNote[], tempoMap: TempoPoint[] = DEFAULT_TEMPO_MAP): void {
     this.notes = notes;
     this.tempoMap = tempoMap.length ? tempoMap : DEFAULT_TEMPO_MAP;
+    for (const lane of this.lanes) lane.length = 0;
     for (const note of notes) {
+      this.lanes[note.lane]?.push(note);
       note.judged = false;
       note.holdActive = false;
       note.holdCompleted = false;
@@ -322,17 +327,17 @@ export class JudgmentEngine {
   }
 
   private findCandidate(lane: number, currentTick: number, maxDistanceTicks: number): PlayableNote | null {
+    const notes = this.lanes[lane];
     let ptr = this.lanePointers[lane];
     let candidate: PlayableNote | null = null;
     let nearestDistance = Number.POSITIVE_INFINITY;
 
-    while (ptr < this.notes.length) {
-      const note = this.notes[ptr];
+    while (ptr < notes.length) {
+      const note = notes[ptr];
       const offsetTicks = currentTick - this.noteStartTick(note);
       // Notes are time-sorted, so any note past the window ends the search.
-      // Checking only same-lane notes scanned the rest of the chart on empty lanes.
       if (offsetTicks < -maxDistanceTicks) break;
-      if (note.lane === lane && !note.judged) {
+      if (!note.judged) {
         const distance = Math.abs(offsetTicks);
         if (distance < maxDistanceTicks && distance < nearestDistance) {
           candidate = note;
@@ -361,10 +366,11 @@ export class JudgmentEngine {
     const currentTick = this.toTick(currentTimeSec);
 
     for (let lane = 0; lane < 7; lane++) {
-      for (let ptr = this.lanePointers[lane]; ptr < this.notes.length; ptr++) {
-        const note = this.notes[ptr];
+      const notes = this.lanes[lane];
+      for (let ptr = this.lanePointers[lane]; ptr < notes.length; ptr++) {
+        const note = notes[ptr];
         if (this.noteStartTick(note) > currentTick) break;
-        if (note.lane !== lane || note.judged) continue;
+        if (note.judged) continue;
         if (!this.hasPassedBottom(note, currentTick)) continue;
 
         // The original expiry path penalizes only untouched state 0, not 2.
@@ -464,9 +470,8 @@ export class JudgmentEngine {
   }
 
   private advanceLanePointer(lane: number): void {
-    while (this.lanePointers[lane] < this.notes.length) {
-      const note = this.notes[this.lanePointers[lane]];
-      if (note.lane === lane && !note.judged) break;
+    const notes = this.lanes[lane];
+    while (this.lanePointers[lane] < notes.length && notes[this.lanePointers[lane]].judged) {
       this.lanePointers[lane]++;
     }
   }

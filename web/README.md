@@ -79,3 +79,13 @@ npm run build && npm run preview
 ```
 
 启动后在浏览器打开终端提示的地址（例如 `http://localhost:3000` 或 `http://localhost:4173`）即可全屏畅玩！
+
+## 棱镜 · PRISM 3D
+
+在「设置 → 视觉风格」里直接选择机台。选择会保存到浏览器；在地址后加 `?skin=prism` 可临时试用，不覆盖原偏好。七键位置、长条接点和判定窗口沿用金属机台。仅在选中棱镜时下载独立图集和 Three.js 舞台；设备只有 WebGL 1 时保留新机台、分数面板和击打特效，关闭三维背景。原渲染器仍需要 WebGL。
+
+- 重新生成贴图：从仓库根目录运行 `python scripts/generate_prism.py`（需 Pillow）。已提交可用 PNG，运行游戏不用 Python。
+- 在 `web` 运行 `bun test`；`bun run build` 后再运行 `bun run verify:audio-assets`。
+- 本机有 Chrome 时运行 `node scripts/smoke_gameplay.mjs --prism`，测试皮肤切换、保存、选曲、自动演奏、结束和重开。可加 `--block-sw --fallback` 验证降级；不带参数测粉色，`--metallic` 测金属。脚本不访问线上 API。
+- `bun scripts/bench_gameplay.ts` 测量 14,400 次场景更新、漏按判定和移动端布局的 CPU 耗时（4 轮预热、15 轮取中位数）。不含音频、GPU 和浏览器合成，不等同实际帧率。
+- 开发服务器在后端离线时只列出本地可用曲目。未放入完整 CanFile 曲库时，这是正常情况；线上 API 和部署清单不受影响。

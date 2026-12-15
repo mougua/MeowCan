@@ -9,6 +9,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="stylesheet" href="/src/shell.css">
+  <link rel="stylesheet" href="/src/prism.css">
 </head>
 <body>
   <section id="boot-loading" class="boot-loading" role="status" aria-live="polite" aria-label="游戏资源加载">
@@ -184,9 +185,17 @@
               <section class="settings-section" aria-labelledby="settings-appearance-title">
                 <div class="settings-section-heading"><span class="settings-section-icon" aria-hidden="true">01</span><div><h3 id="settings-appearance-title">视觉风格</h3><p>机台主题与音符样式</p></div></div>
                 <div class="settings-option-row">
-                  <button class="btn" id="btn-skin" type="button">机台: 粉色</button>
+                  <label class="select-shell cabinet-picker">
+                    <select id="btn-skin" class="settings-select" aria-label="机台皮肤" aria-describedby="skin-status">
+                      <option value="classic">粉色 · Classic</option>
+                      <option value="metallic">金属 · Metallic</option>
+                      <option value="prism">棱镜 · PRISM 3D</option>
+                      <option value="mobile" hidden>移动端</option>
+                    </select>
+                  </label>
                   <button class="btn" id="btn-note-skin" type="button">音符: 扁平</button>
                   <button class="btn" id="btn-skin-color" type="button">皮肤调色 ›</button>
+                  <span id="skin-status" role="status"></span>
                 </div>
               </section>
               <section class="settings-section" aria-labelledby="settings-audio-title">

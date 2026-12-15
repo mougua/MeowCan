@@ -302,9 +302,13 @@ test('key presses on an empty lane stop scanning at the candidate window', () =>
   })) as any[];
   engine.setNotes(notes);
   let reads = 0;
-  const probe = new Proxy(notes, { get(target, key) { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return (target as any)[key]; } });
-  (engine as any).notes = probe;
+  for (const item of notes) {
+    const tick = item.startTick;
+    Object.defineProperty(item, 'startTick', { get() { reads++; return tick; } });
+  }
   expect(engine.onKeyDown(3, 0)).toBeNull();
+  expect(reads).toBe(0);
+  expect(engine.onKeyDown(1, 0)?.note).toBe(notes[0]);
   expect(reads).toBeLessThan(20);
 });
 

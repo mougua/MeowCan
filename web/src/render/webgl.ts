@@ -41,8 +41,8 @@ export class WebGLRenderer {
   private readonly clipStack: number[] = [];
   private clipDepth = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, private resolution: number, private background: number) {
-    const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  constructor(readonly canvas: HTMLCanvasElement, private resolution: number, private background: number, private readonly transparent = false) {
+    const gl = canvas.getContext('webgl', { alpha: this.transparent, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('此浏览器无法初始化 WebGL，请启用硬件加速。');
     this.gl = gl;
     this.initialize();
@@ -107,7 +107,8 @@ export class WebGLRenderer {
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.additive = false;
-    gl.clearColor((this.background >> 16 & 255) / 255, (this.background >> 8 & 255) / 255, (this.background & 255) / 255, 1);
+    if (this.transparent) gl.clearColor(0, 0, 0, 0);
+    else gl.clearColor((this.background >> 16 & 255) / 255, (this.background >> 8 & 255) / 255, (this.background & 255) / 255, 1);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   }
@@ -431,9 +432,9 @@ export class Application {
   get screen(): { width: number; height: number } { return this.renderer.screen; }
   private frame = 0;
   private running = false;
-  async init(options: { width: number; height: number; backgroundColor?: number; resolution?: number }): Promise<void> {
+  async init(options: { width: number; height: number; backgroundColor?: number; resolution?: number; transparent?: boolean }): Promise<void> {
     this.canvas = document.createElement('canvas');
-    this.renderer = new WebGLRenderer(this.canvas, options.resolution ?? 1, options.backgroundColor ?? 0);
+    this.renderer = new WebGLRenderer(this.canvas, options.resolution ?? 1, options.backgroundColor ?? 0, options.transparent);
     this.renderer.resize(options.width, options.height);
   }
   render(): void { this.renderer.render(this.stage); }

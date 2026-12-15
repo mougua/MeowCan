@@ -95,7 +95,7 @@ test('WebGLRenderer appends streaming vertex ranges and skips redundant texture 
     disable: () => {},
     enable: () => {},
     blendFunc: () => {},
-    clearColor: () => {},
+    clearColor: (...rgba: number[]) => { clear = rgba; },
     clear: () => {},
     viewport: () => {},
     pixelStorei: () => {},
@@ -114,12 +114,16 @@ test('WebGLRenderer appends streaming vertex ranges and skips redundant texture 
   };
   const canvas = {
     width: 100, height: 100, style: { width: '', height: '' },
-    getContext: () => gl,
+    getContext: (_kind: string, opts: WebGLContextAttributes) => { alpha = opts.alpha; return gl; },
     addEventListener: () => {},
     removeEventListener: () => {},
   } as unknown as HTMLCanvasElement;
 
+  let alpha: boolean | undefined;
+  let clear: number[] = [];
   const renderer = new WebGLRenderer(canvas, 1, 0);
+  expect(alpha).toBe(false);
+  expect(clear).toEqual([0, 0, 0, 1]);
   renderer.resize(100, 100);
   const stage = new Container();
   const sprite = new Sprite(Texture.WHITE);
@@ -132,4 +136,7 @@ test('WebGLRenderer appends streaming vertex ranges and skips redundant texture 
   expect(subDataOffsets).toEqual([0, 96]);
   expect(drawOffsets).toEqual([0, 12]);
   expect(bindTextureCalls).toBe(bindsAfterFirst);
+  new WebGLRenderer(canvas, 1, 0xffffff, true);
+  expect(alpha).toBe(true);
+  expect(clear).toEqual([0, 0, 0, 0]);
 });

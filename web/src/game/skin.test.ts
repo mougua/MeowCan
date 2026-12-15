@@ -21,6 +21,28 @@ it('uses each original hitani family’s combo thresholds and available palettes
 });
 import manifest from '../../public/assets/classic/manifest.json';
 
+it('loads Prism artwork without moving the metal cabinet judgement line or hitboxes', () => {
+  const prism = new SkinManager();
+  const metal = new SkinManager();
+  prism.setSkin('prism');
+  metal.setSkin('metallic');
+  expect(prism.getPresentation()).toEqual(metal.getPresentation());
+  for (const id of ['base0', 'base1'] as const) {
+    prism.setNoteSkin(id);
+    metal.setNoteSkin(id);
+    const { contactY, connectionY, composedPath } = prism.getNoteVariant();
+    expect(contactY).toBe(metal.getNoteVariant().contactY);
+    expect(connectionY).toBe(metal.getNoteVariant().connectionY);
+    expect(composedPath).toBe(prism.getAssetPath(id === 'base0' ? 'noteComposed0' : 'noteComposed1'));
+    expect(prism.getHitBar().path).toStartWith('/assets/prism/');
+  }
+  expect(prism.getShortBurstVariants().map(v => v.path)).toEqual(
+    Array.from({ length: 7 }, (_, i) => '/assets/prism/hitani0_' + i + '.png')
+  );
+  expect(prism.getLongBurst().path).toStartWith('/assets/prism/');
+  expect(prism.getComboFont().path).toStartWith('/assets/prism/');
+});
+
 describe('skin configuration and validation', () => {
   it('matches every configured texture size to the exported original', () => {
     const assets = manifest.assets as Record<string, { width: number; height: number }>;

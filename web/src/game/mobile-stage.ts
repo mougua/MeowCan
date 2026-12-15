@@ -79,6 +79,11 @@ export class MobileStage {
   private highway = new Graphics();
   private notes = new Container();
   private holdBodies = new Graphics();
+  private readonly headRect = { left: 0, right: 0, width: 0, y: 0, progress: 0 };
+  private readonly tailRect = { ...this.headRect };
+  private readonly bodyQuads: Array<{
+    points: number[]; closed: boolean; fill: { color: number; alpha: number }
+  }> = [];
   private noteBars: Graphics[] = [];
   private usedBars = 0;
   // Shared geometry is tessellated once; animation only changes transforms.
@@ -330,29 +335,50 @@ export class MobileStage {
       if (note.judged && !note.holdActive && !unfinishedLong) continue;
       const headTick = input.noteStartTick(note);
 
-      const headProgress = note.isLong && note.judged ? 1 : 1 - (headTick - input.currentTick) / visibleTicks;
+      // Use scroll time, not the early/late input edge, for the contact point.
+      const progress = 1 - (headTick - input.currentTick) / visibleTicks;
+      const headProgress = note.isLong ? Math.min(1, progress) : progress;
+      const tailProgress = note.isLong ? 1 - (input.noteEndTick(note) - input.currentTick) / visibleTicks : 0;
+      if (note.isLong && tailProgress > 1) continue;
       if (headProgress > 1.12 && !note.isLong) continue;
       this.candidates[kept++] = note;
       if (headProgress < -.08 || headProgress > 1.12) continue;
       const head = this.noteRect(note.lane, headProgress);
       const alpha = note.holdBroken || note.hitScore === 'MISS' ? .28 : 1;
       if (note.isLong) {
-        const tailProgress = 1 - (input.noteEndTick(note) - input.currentTick) / visibleTicks;
-        if (tailProgress > -.1) {
-          const tail = this.noteRect(note.lane, tailProgress);
-          this.holdBodies.poly([tail.left + tail.width * .13, tail.y, tail.right - tail.width * .13, tail.y,
-            head.right - head.width * .13, head.y, head.left + head.width * .13, head.y])
-            .fill({ color: this.theme.colors.lanes[note.lane], alpha: .24 * alpha });
-          this.holdBodies.poly([tail.left + tail.width * .22, tail.y, tail.right - tail.width * .22, tail.y,
-            head.right - head.width * .22, head.y, head.left + head.width * .22, head.y])
-            .fill({ color: 0xc9fbff, alpha: .28 * alpha });
-          this.drawNoteBar(tail, this.theme.colors.lanes[note.lane], alpha * .8);
+        // An off-screen tail still has a visible body. noteRect clips the
+        // upper endpoint to the horizon; draw the cap only once it enters.
+        if (headProgress >= 0) {
+          const tail = this.noteRect(note.lane, tailProgress, this.tailRect);
+          this.drawBody(tail, head, .13, this.theme.colors.lanes[note.lane], .24 * alpha);
+          this.drawBody(tail, head, .22, 0xc9fbff, .28 * alpha);
+          if (tailProgress >= 0) this.drawNoteBar(tail, this.theme.colors.lanes[note.lane], alpha * .8);
         }
       }
       this.drawNoteBar(head, this.theme.colors.lanes[note.lane], alpha);
     }
     this.candidates.length = kept;
     for (let i = this.usedBars; i < this.noteBars.length; i++) this.noteBars[i].visible = false;
+  }
+
+  // Every hold uses two trapezoids. Reuse their point arrays and paint
+  // across frames instead of allocating and copying two polygons per hold.
+  private drawBody(tail: ReturnType<MobileStage['noteRect']>, head: ReturnType<MobileStage['noteRect']>,
+    inset: number, color: number, alpha: number): void {
+    const context = this.holdBodies.context;
+    const index = context.shapes.length;
+    const quad = this.bodyQuads[index] ??= {
+      points: Array(8).fill(0), closed: true, fill: { color, alpha }
+    };
+    const p = quad.points;
+    p[0] = tail.left + tail.width * inset; p[1] = tail.y;
+    p[2] = tail.right - tail.width * inset; p[3] = tail.y;
+    p[4] = head.right - head.width * inset; p[5] = head.y;
+    p[6] = head.left + head.width * inset; p[7] = head.y;
+    quad.fill.color = color;
+    quad.fill.alpha = alpha;
+    context.shapes.push(quad);
+    context.revision++;
   }
 
   private drawEffects(): void {
@@ -383,7 +409,7 @@ export class MobileStage {
     bar.alpha = alpha;
   }
 
-  private noteRect(lane: number, rawProgress: number) {
+  private noteRect(lane: number, rawProgress: number, out = this.headRect) {
     const progress = Math.max(0, Math.min(1, rawProgress));
     const eased = progress * progress * (.55 + .45 * progress);
     const y = TOP_Y + (JUDGE_Y - TOP_Y) * eased;
@@ -391,7 +417,12 @@ export class MobileStage {
     const laneWidth = (right - left) / LANES;
     const width = laneWidth * .78;
     const center = left + laneWidth * (lane + .5);
-    return { left: center - width / 2, right: center + width / 2, width, y, progress };
+    out.left = center - width / 2;
+    out.right = center + width / 2;
+    out.width = width;
+    out.y = y;
+    out.progress = progress;
+    return out;
   }
   private boundsAt(t: number): { left: number; right: number } {
     return { left: TOP_LEFT + (BOTTOM_LEFT - TOP_LEFT) * t, right: TOP_RIGHT + (BOTTOM_RIGHT - TOP_RIGHT) * t };

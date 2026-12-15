@@ -315,14 +315,13 @@ test('hold effects inspect visible candidates instead of the whole chart', () =>
   const held = note(0, true);
   held.holdActive = true;
   const farNotes = Array.from({ length: 100 }, (_, i) => note(20 + i));
-  const sync = state.syncHoldEffects.bind(state);
-  let inspected = 0;
-  state.syncHoldEffects = (candidates: PlayableNote[]) => {
-    inspected = candidates.length;
-    sync(candidates);
-  };
+  // A far hold must not even be read while building the frame mask.
+  for (const far of farNotes) {
+    far.isLong = true;
+    Object.defineProperty(far, 'holdActive', { get() { throw Error('off-screen hold read'); } });
+  }
   frame(0, [held, ...farNotes]);
-  expect(inspected).toBe(1);
+  expect(state.renderCandidates).toHaveLength(1);
   expect(state.holdEffects.has(0)).toBe(true);
 });
 
@@ -452,4 +451,42 @@ test('metallic key hit testing follows its deeper visual arc', () => {
     L.keyPositions[3].x + L.keyPositions[3].width / 2,
     L.keyPositions[3].y
   )).toBe(-1);
+});
+
+test('early COOL and BAD do not teleport the long head; misses never dive below the line', () => {
+  for (const gear of [1, 8, 14]) {
+    for (const earlyTicks of [180, 300, 0]) {
+      const { renderer, state, frame } = fixture();
+      renderer.setSpeed(gear);
+      const engine = new JudgmentEngine();
+      const notes = [note(1, true)];
+      engine.setNotes(notes);
+      const t = 1 - earlyTicks / 1536;
+      frame(t, notes);
+      const head = state.noteSpritePool[0];
+      const before = head.y;
+      if (earlyTicks) expect(engine.onKeyDown(0, t)?.rating).toBe(earlyTicks === 180 ? 'COOL' : 'BAD');
+      frame(t, notes);
+      expect(head.y).toBe(before);
+      for (const time of [1, 1.06, 1.3, 3.5, 6.05]) {
+        engine.update(time);
+        frame(time, notes);
+        expect(head.y).toBe(state.judgeLocalY());
+        expect(state.longNoteTailPool.every((s: any) => !s.visible || s.y <= head.y)).toBe(true);
+      }
+    }
+  }
+});
+
+test('shrinking the visible prefix hides old sprites, including after reset', () => {
+  const { renderer, state, frame } = fixture();
+  renderer.prewarmNoteSprites();
+  const notes = [note(1), note(1.1), { ...note(1.2, true), durationSec: .5 }];
+  frame(1, notes);
+  expect(state.noteSpritePool.filter((s: any) => s.visible)).toHaveLength(3);
+  notes[2].judged = notes[2].holdCompleted = true;
+  frame(1.1, notes);
+  expect(state.noteSpritePool.filter((s: any) => s.visible)).toHaveLength(2);
+  expect(state.longNoteTailPool.every((s: any) => !s.visible)).toBe(true);
+  expect(state.longNoteBodyPool.every((b: any) => !b.fill.visible)).toBe(true);
 });
