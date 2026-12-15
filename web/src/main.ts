@@ -2285,7 +2285,7 @@ class CanMusicGame {
     });
 
     window.addEventListener('blur', () => this.releaseInputs());
-    const canvas = document.querySelector('canvas')!;
+    const canvas = this.renderer.getApp().canvas;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => {
       const scene = this.renderer.clientToScene(e.clientX, e.clientY);
@@ -2433,7 +2433,7 @@ class CanMusicGame {
     };
 
     // Skin controls
-    const skinButton = document.getElementById('btn-skin');
+    const skinButton = document.getElementById('btn-skin') as HTMLButtonElement | null;
     if (skinButton) {
       const syncSkinLabel = () => {
         document.body.dataset.skin = this.renderer.getSkin();
@@ -2455,13 +2455,14 @@ class CanMusicGame {
         if (abortLabel) abortLabel.textContent = '结束';
       };
       syncSkinLabel();
-      skinButton.onclick = async () => {
+      skinButton.onclick = () => {
+        if (skinButton.disabled) return;
         // Keep the mobile skin available for compatibility, but do not expose it
         // through the regular skin switcher for now.
         const order = ['classic', 'metallic'] as const;
         const next = order[(order.indexOf(this.renderer.getSkin()) + 1) % order.length];
-        await this.renderer.setSkin(next);
-        localStorage.setItem('meowcan.skin', next);
+        this.renderer.setSkin(next);
+        try { localStorage.setItem('meowcan.skin', next); } catch { /* session only */ }
         syncSkinLabel();
         this.audio.playSfx('click');
       };

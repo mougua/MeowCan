@@ -115,6 +115,10 @@ export class CanMusicRenderer {
   private noteSpritePool: Sprite[] = [];
   private longNoteBodyPool: { borders: Sprite[]; fill: Sprite }[] = [];
   private longNoteTailPool: Sprite[] = [];
+  // Visible instances always occupy a dense prefix in each prewarmed pool.
+  private usedHeads = 0;
+  private usedTails = 0;
+  private usedBodies = 0;
   private renderCandidates: PlayableNote[] = [];
   private nextCandidateIndex = 0;
   private renderedNotes: PlayableNote[] | null = null;
@@ -1250,6 +1254,7 @@ export class CanMusicRenderer {
     this.lastRenderTime = Number.NEGATIVE_INFINITY;
     this.activeHoldMask = 0;
     this.lastCountdownDigit = undefined;
+    this.usedHeads = this.usedTails = this.usedBodies = 0;
     for (const sprite of this.noteSpritePool) sprite.visible = false;
     for (const sprite of this.longNoteTailPool) sprite.visible = false;
     for (const body of this.longNoteBodyPool) {
@@ -1418,12 +1423,7 @@ export class CanMusicRenderer {
     return this.resultView.getData();
   }
 
-  private syncHoldEffects(notes: PlayableNote[]): void {
-    let activeMask = 0;
-    for (let i = 0; i < notes.length; i++) {
-      const note = notes[i];
-      if (note.isLong && note.holdActive) activeMask |= 1 << note.lane;
-    }
+  private syncHoldEffects(activeMask: number): void {
     this.activeHoldMask = activeMask;
     if (activeMask === 0 && this.holdEffects.size === 0) return;
     if (activeMask !== 0) {
@@ -1554,10 +1554,7 @@ export class CanMusicRenderer {
       this.renderCandidates.push(playableNotes[this.nextCandidateIndex++]);
     }
 
-    // Active holds remain candidates until their tails pass the play area.
-    // Only these nearby notes can contribute a visible hold effect.
-    this.syncHoldEffects(this.renderCandidates);
-
+    let activeMask = 0;
     let spriteIndex = 0;
     let longBodyIndex = 0;
     let longTailIndex = 0;
@@ -1565,13 +1562,16 @@ export class CanMusicRenderer {
 
     for (let i = 0; i < this.renderCandidates.length; i++) {
       const note = this.renderCandidates[i];
+      if (note.isLong && note.holdActive) activeMask |= 1 << note.lane;
       const unfinishedLong = note.isLong && !note.holdCompleted &&
         currentTimeSec < note.startSec + note.durationSec + .15;
       if (note.judged && !note.holdActive && !unfinishedLong) continue;
 
       const remainingTicks = this.noteStartTick(note) - currentTick;
       const offsetPx = remainingTicks / stepTicks;
-      const yPos = note.isLong && note.judged ? judgeY : judgeY - offsetPx;
+      // Judgment can arrive hundreds of ticks early, or stay pending until
+      // the tail expires. Neither event should displace the scrolling head.
+      const yPos = judgeY - (note.isLong ? Math.max(0, offsetPx) : offsetPx);
 
       // A speed change can temporarily leave future notes in the candidate list.
       if (yPos < -80) {
@@ -1588,6 +1588,12 @@ export class CanMusicRenderer {
       // Handle Long Note Body & Tail
       if (note.isLong) {
         const tailRemainingTicks = this.noteEndTick(note) - currentTick;
+        // The release grace period is for scoring only. Never draw an
+        // inverted or detached cap below the contact line.
+        if (tailRemainingTicks < 0) {
+          if (!note.holdActive) keptCandidateCount--;
+          continue;
+        }
         const tailOffsetPx = tailRemainingTicks / stepTicks;
         const tailY = judgeY - tailOffsetPx;
 
@@ -1663,17 +1669,22 @@ export class CanMusicRenderer {
     }
     this.renderCandidates.length = keptCandidateCount;
 
-    // Hide remaining unused sprites in pool
-    for (let k = spriteIndex; k < this.noteSpritePool.length; k++) {
+    this.syncHoldEffects(activeMask);
+
+    // Only slots used last frame can still be visible.
+    for (let k = spriteIndex; k < this.usedHeads; k++) {
       this.noteSpritePool[k].visible = false;
     }
-    for (let k = longTailIndex; k < this.longNoteTailPool.length; k++) {
+    for (let k = longTailIndex; k < this.usedTails; k++) {
       this.longNoteTailPool[k].visible = false;
     }
-    for (let k = longBodyIndex; k < this.longNoteBodyPool.length; k++) {
+    for (let k = longBodyIndex; k < this.usedBodies; k++) {
       for (const border of this.longNoteBodyPool[k].borders) border.visible = false;
       this.longNoteBodyPool[k].fill.visible = false;
     }
+    this.usedHeads = spriteIndex;
+    this.usedTails = longTailIndex;
+    this.usedBodies = longBodyIndex;
   }
 
   public destroy(): void {

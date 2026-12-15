@@ -9,12 +9,26 @@ const SOUND_FONT_CACHE = 'meowcan-soundfonts-v1';
 export async function initializeAssetCache(): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
 
+  // Some embedded browsers expose the API but never settle register() or
+  // ready. Bound the entire handshake; caching is optional for playback.
+  const worker = navigator.serviceWorker;
+  let timeout: number | undefined;
+  let onControllerChange: (() => void) | undefined;
   try {
-    await navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: '/' });
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) await waitForController();
+    const deadline = new Promise<void>(resolve => {
+      timeout = window.setTimeout(resolve, CONTROLLER_WAIT_MS);
+    });
+    const activation = new Promise<void>((resolve, reject) => {
+      onControllerChange = () => { if (worker.controller) resolve(); };
+      worker.addEventListener('controllerchange', onControllerChange);
+      worker.register(SERVICE_WORKER_URL, { scope: '/' }).then(onControllerChange, reject);
+    });
+    await Promise.race([activation, deadline]);
   } catch (error) {
     console.warn('[MeowCan] Persistent asset cache is unavailable.', error);
+  } finally {
+    window.clearTimeout(timeout);
+    if (onControllerChange) worker.removeEventListener('controllerchange', onControllerChange);
   }
 }
 
@@ -71,19 +85,4 @@ export async function deleteCachedSoundFont(url: string): Promise<void> {
   } catch (error) {
     console.warn('[MeowCan] Could not remove an old SoundFont cache entry.', error);
   }
-}
-
-function waitForController(): Promise<void> {
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      navigator.serviceWorker.removeEventListener('controllerchange', finish);
-      resolve();
-    };
-    const timeout = window.setTimeout(finish, CONTROLLER_WAIT_MS);
-    navigator.serviceWorker.addEventListener('controllerchange', finish);
-  });
 }

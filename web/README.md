@@ -79,3 +79,10 @@ npm run build && npm run preview
 ```
 
 启动后在浏览器打开终端提示的地址（例如 `http://localhost:3000` 或 `http://localhost:4173`）即可全屏畅玩！
+
+## 本地玩法回归与性能检查
+
+- 在 `web` 运行 `bun test`；`bun run build` 后再运行 `bun run verify:audio-assets`。
+- 装有 Chrome 时运行 `node scripts/smoke_gameplay.mjs`，核对机台切换和偏好保存、选曲、自动演奏、计分、结算与重开；支持 `--metallic`、`--mobile`、`--block-sw`。不会访问线上 API。
+- `bun scripts/bench_gameplay.ts` 测量 14,400 次场景更新、漏按判定和移动端布局的 CPU 耗时（4 轮预热、15 轮取中位数），不代表整机帧率。
+- 开发服务器在后端离线时只列出本地可用曲目。线上 API 和部署清单不受影响。

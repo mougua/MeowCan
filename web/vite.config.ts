@@ -84,8 +84,39 @@ function canMusicDbPlugin(): Plugin {
   return {
     name: 'canmusic-db-plugin',
     configureServer(server) {
+      // The checked-in catalog also describes songs in the optional full
+      // library. Index filenames once per directory change, not once per row.
+      const catalogFile = path.resolve(projectRoot, 'public', 'songs.json');
+      const roots = [path.resolve(projectRoot, 'public', 'songs'), ...songDirectories];
+      let lastVersion = '';
+      let payload = '';
+      function localCatalog(): string {
+        const version = [catalogFile, ...roots].map(file =>
+          fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? '-'
+        ).join(':');
+        if (version === lastVersion) return payload;
+        const available = new Set<string>();
+        for (const root of roots) {
+          if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
+          for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+            if (entry.isFile()) available.add(entry.name);
+          }
+        }
+        const songs = JSON.parse(fs.readFileSync(catalogFile, 'utf8')) as { filename: string }[];
+        payload = JSON.stringify(songs.filter(song => available.has(song.filename)));
+        lastVersion = version;
+        return payload;
+      }
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url || '/', 'http://localhost:3000');
+
+        if (url.pathname === '/songs.json' && (req.method === 'GET' || req.method === 'HEAD')) {
+          const data = localCatalog();
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(req.method === 'HEAD' ? undefined : data);
+          return;
+        }
 
         if (url.pathname === SOUND_FONT_MANIFEST_PATH) {
           res.statusCode = 200;
